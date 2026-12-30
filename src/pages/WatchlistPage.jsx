@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Eye, Plus, RefreshCw, ShoppingCart, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, Eye, GripVertical, Plus, RefreshCw, ShoppingCart, Trash2 } from 'lucide-react';
 import { useGEData } from '../contexts/GEDataContext';
 import { formatNumber } from '../utils/formatters';
 import { searchGEItems } from '../utils/geItemSearch';
@@ -34,9 +34,12 @@ function watchlistStatus({ buyHit, sellHit, buyDeltaPct, sellDeltaPct }) {
 export default function WatchlistPage({
   watchlistItems = [],
   loading = false,
+  isReordering = false,
   onAddWatchlistItem,
   onUpdateWatchlistItem,
   onDeleteWatchlistItem,
+  onReorderWatchlistItems,
+  onViewGraph,
   onConvertToStock,
   onOpenPriceAlert,
 }) {
@@ -54,6 +57,27 @@ export default function WatchlistPage({
   const [showDropdown, setShowDropdown] = useState(false);
   const searchRef = useRef(null);
   const dropdownRef = useRef(null);
+  const [draggedItemId, setDraggedItemId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
+  const [reorderError, setReorderError] = useState('');
+  const reorderDisabled = isReordering || isSubmitting || !onReorderWatchlistItems;
+
+  const clearDrag = () => {
+    setDraggedItemId(null);
+    setDropTargetId(null);
+  };
+
+  const handleReorder = async (itemId, targetItemId) => {
+    clearDrag();
+    if (reorderDisabled || itemId === targetItemId) return;
+    setReorderError('');
+    try {
+      const success = await onReorderWatchlistItems(itemId, targetItemId);
+      if (!success) setReorderError('Could not save watchlist order. Please try again.');
+    } catch {
+      setReorderError('Could not save watchlist order. Please try again.');
+    }
+  };
 
   const filteredItems = useMemo(() => {
     return searchGEItems(geMapping, searchQuery, 40);
@@ -181,7 +205,7 @@ export default function WatchlistPage({
             Track non-owned items, set target prices, and convert opportunities into active trades.
           </p>
         </div>
-        <button className="btn btn-primary watchlist-add-btn" onClick={handleStartCreate}>
+        <button className="btn btn-primary watchlist-add-btn" onClick={handleStartCreate} disabled={isReordering}>
           <Plus size={16} />
           Add Watchlist Item
         </button>
@@ -283,14 +307,22 @@ export default function WatchlistPage({
             <button className="btn btn-secondary" onClick={handleCancel}>
               Cancel
             </button>
-            <button className="btn btn-success" onClick={handleSubmit} disabled={isSubmitting}>
+            <button className="btn btn-success" onClick={handleSubmit} disabled={isSubmitting || isReordering}>
               {isSubmitting ? 'Saving...' : editingItemId ? 'Update' : 'Add Item'}
             </button>
           </div>
         </div>
       )}
 
-      <div className="table-container watchlist-table-wrap">
+      {watchlistItems.length > 1 && (
+        <div className="watchlist-order-toolbar">
+          <p id="watchlist-reorder-help">Drag a handle or use the arrows to reorder items.</p>
+          <span role="status">{isReordering ? 'Saving order...' : ''}</span>
+        </div>
+      )}
+      {reorderError && <div className="watchlist-order-error" role="alert">{reorderError}</div>}
+
+      <div className="table-container watchlist-table-wrap" aria-busy={isReordering}>
         {loading ? (
           <div className="watchlist-empty">Loading watchlist...</div>
         ) : watchlistItems.length === 0 ? (
@@ -301,6 +333,7 @@ export default function WatchlistPage({
           <table className="table-base watchlist-table">
             <thead className="thead-base">
               <tr>
+                <th className="th-base watchlist-order-heading" scope="col">Order</th>
                 <th className="th-base">Item</th>
                 <th className="th-base td-right">GE High</th>
                 <th className="th-base td-right">GE Low</th>
@@ -327,15 +360,93 @@ export default function WatchlistPage({
                 const statusLabel = watchlistStatus({ buyHit, sellHit, buyDeltaPct, sellDeltaPct });
 
                 return (
-                  <tr key={item.id} className={index % 2 === 0 ? 'tr-even' : 'tr-odd'}>
+                  <tr
+                    key={item.id}
+                    className={`${index % 2 === 0 ? 'tr-even' : 'tr-odd'} ${draggedItemId === item.id ? 'watchlist-row-dragging' : ''} ${dropTargetId === item.id && draggedItemId !== item.id ? 'watchlist-row-drop-target' : ''}`}
+                    onDragOver={(event) => {
+                      if (!draggedItemId || reorderDisabled) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      setDropTargetId(item.id);
+                    }}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) setDropTargetId(null);
+                    }}
+                    onDrop={(event) => {
+                      if (!draggedItemId || reorderDisabled) return;
+                      event.preventDefault();
+                      handleReorder(draggedItemId, item.id);
+                    }}
+                  >
+                    <td className="td-base watchlist-order-cell">
+                      <div className="watchlist-order-controls">
+                        <button
+                          type="button"
+                          className="watchlist-drag-handle"
+                          draggable={!reorderDisabled && watchlistItems.length > 1}
+                          disabled={reorderDisabled || watchlistItems.length < 2}
+                          aria-label={`Reorder ${item.itemName}`}
+                          aria-describedby={watchlistItems.length > 1 ? 'watchlist-reorder-help' : undefined}
+                          title="Drag to reorder, or use the Up and Down arrow keys"
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = 'move';
+                            event.dataTransfer.setData('text/plain', item.id);
+                            setDraggedItemId(item.id);
+                            setReorderError('');
+                          }}
+                          onDragEnd={clearDrag}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                            event.preventDefault();
+                            const target = watchlistItems[index + (event.key === 'ArrowUp' ? -1 : 1)];
+                            if (target) handleReorder(item.id, target.id);
+                          }}
+                        >
+                          <GripVertical size={18} aria-hidden="true" />
+                        </button>
+                        <div className="watchlist-move-buttons">
+                          <button
+                            type="button"
+                            className="watchlist-move-btn"
+                            disabled={reorderDisabled || index === 0}
+                            aria-label={`Move ${item.itemName} up`}
+                            title="Move up"
+                            onClick={() => handleReorder(item.id, watchlistItems[index - 1].id)}
+                          >
+                            <ArrowUp size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="watchlist-move-btn"
+                            disabled={reorderDisabled || index === watchlistItems.length - 1}
+                            aria-label={`Move ${item.itemName} down`}
+                            title="Move down"
+                            onClick={() => handleReorder(item.id, watchlistItems[index + 1].id)}
+                          >
+                            <ArrowDown size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </td>
                     <td className="td-base watchlist-item-cell">
-                      <ItemIcon
-                        src={geIconMap[item.itemId]}
-                        alt=""
-                        className="watchlist-item-icon"
-                        fallbackText={item.itemName}
-                      />
-                      <span>{item.itemName}</span>
+                      <a
+                        className="watchlist-item-link"
+                        href={`/graphs?item=${item.itemId}`}
+                        title={`View price graph for ${item.itemName}`}
+                        onClick={(event) => {
+                          if (!onViewGraph || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                          event.preventDefault();
+                          onViewGraph(item);
+                        }}
+                      >
+                        <ItemIcon
+                          src={geIconMap[item.itemId]}
+                          alt=""
+                          className="watchlist-item-icon"
+                          fallbackText={item.itemName}
+                        />
+                        <span>{item.itemName}</span>
+                      </a>
                     </td>
                     <td className="td-base td-right">
                       {high != null ? formatNumber(high, 'full') : '-'}
@@ -382,6 +493,7 @@ export default function WatchlistPage({
                         </button>
                         <button
                           className="btn btn-secondary btn-sm watchlist-action-btn"
+                          disabled={isReordering}
                           onClick={() => handleStartEdit(item)}
                         >
                           <RefreshCw size={12} />
@@ -389,6 +501,7 @@ export default function WatchlistPage({
                         </button>
                         <button
                           className="btn btn-success btn-sm watchlist-action-btn"
+                          disabled={isReordering}
                           onClick={() => onConvertToStock?.(item)}
                         >
                           <ShoppingCart size={12} />
@@ -396,6 +509,7 @@ export default function WatchlistPage({
                         </button>
                         <button
                           className="btn btn-danger btn-sm watchlist-action-btn"
+                          disabled={isReordering}
                           onClick={() => onDeleteWatchlistItem?.(item.id)}
                         >
                           <Trash2 size={12} />

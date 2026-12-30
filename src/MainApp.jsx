@@ -138,9 +138,11 @@ function MainAppInner({ session, onLogout }) {
   const {
     watchlistItems,
     loading: watchlistLoading,
+    isReordering: watchlistReordering,
     addWatchlistItem,
     updateWatchlistItem,
     deleteWatchlistItem,
+    reorderWatchlistItems,
     refetch: refetchWatchlist
   } = useWatchlist(userId);
   const {
@@ -1649,9 +1651,12 @@ function MainAppInner({ session, onLogout }) {
           <WatchlistPage
             watchlistItems={watchlistItems}
             loading={watchlistLoading}
+            isReordering={watchlistReordering}
             onAddWatchlistItem={handleAddWatchlistItem}
             onUpdateWatchlistItem={handleUpdateWatchlistItem}
             onDeleteWatchlistItem={handleDeleteWatchlistItem}
+            onReorderWatchlistItems={reorderWatchlistItems}
+            onViewGraph={(item) => navigateToPage('graphs', { query: { item: item.itemId } })}
             onConvertToStock={handleConvertWatchlistToStock}
             onOpenPriceAlert={handleOpenPriceAlert}
           />
