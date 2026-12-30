@@ -174,11 +174,108 @@
   margin: 0;
 }
 
+.watchlist-order-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: rgb(148, 163, 184);
+  font-size: 0.85rem;
+}
+
+.watchlist-order-toolbar p {
+  margin: 0;
+}
+
+.watchlist-order-error {
+  color: rgb(248, 113, 113);
+  font-size: 0.85rem;
+}
+
+.watchlist-order-heading,
+.watchlist-order-cell {
+  width: 4.5rem;
+}
+
+.watchlist-order-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.watchlist-drag-handle,
+.watchlist-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0.25rem;
+  background: transparent;
+  color: rgb(148, 163, 184);
+}
+
+.watchlist-drag-handle {
+  min-height: 2rem;
+  cursor: grab;
+}
+
+.watchlist-drag-handle:active {
+  cursor: grabbing;
+}
+
+.watchlist-move-buttons {
+  display: flex;
+  flex-direction: column;
+}
+
+.watchlist-move-btn {
+  cursor: pointer;
+}
+
+.watchlist-drag-handle:hover:not(:disabled),
+.watchlist-move-btn:hover:not(:disabled) {
+  color: rgb(226, 232, 240);
+  background: rgba(71, 85, 105, 0.5);
+}
+
+.watchlist-drag-handle:disabled,
+.watchlist-move-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.watchlist-row-dragging {
+  opacity: 0.45;
+}
+
+.watchlist-row-drop-target > td {
+  box-shadow: inset 0 2px rgb(96, 165, 250), inset 0 -2px rgb(96, 165, 250);
+}
+
 .watchlist-item-cell {
+  font-weight: 600;
+}
+
+.watchlist-item-link {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+
+.watchlist-item-link:hover {
+  color: rgb(147, 197, 253);
+  text-decoration: underline;
+}
+
+.watchlist-item-link:focus-visible,
+.watchlist-drag-handle:focus-visible,
+.watchlist-move-btn:focus-visible {
+  outline: 2px solid rgb(96, 165, 250);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
 }
 
 .watchlist-item-icon {
